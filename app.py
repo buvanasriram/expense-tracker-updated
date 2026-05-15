@@ -20,7 +20,14 @@ app = Flask(__name__)
 app.secret_key = os.environ.get('FLASK_SECRET_KEY', 'myexp') # for FLASK_SECRET_KEY, use an environment variable for production
 # Set up the database
 #app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
-app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///expenses.sqlite3'
+
+# Use environment variable for database if available (for production like Render/Heroku)
+database_url = os.environ.get('DATABASE_URL', 'sqlite:///expenses.sqlite3')
+# Fix for older Heroku/Render postgres URIs that use 'postgres://' instead of 'postgresql://'
+if database_url.startswith("postgres://"):
+    database_url = database_url.replace("postgres://", "postgresql://", 1)
+
+app.config['SQLALCHEMY_DATABASE_URI'] = database_url
 db = SQLAlchemy(app)
 
 
@@ -233,7 +240,7 @@ def import_csv():
 @app.route('/edit/<int:id>', methods=['GET', 'POST'])
 @login_required
 def edit(id):
-    expense = Expense.query.get_or_404(id, user_id=current_user.id)  # Ensure the expense belongs to the logged-in user
+    expense = Expense.query.filter_by(id=id, user_id=current_user.id).first_or_404()  # Ensure the expense belongs to the logged-in user
     categories = ['Food', 'Transport', 'Utilities', 'Entertainment', 'Shopping', 'Others']
 
     if request.method == 'POST':
@@ -249,7 +256,7 @@ def edit(id):
 @app.route('/delete/<int:id>')
 @login_required
 def delete(id):
-    expense = Expense.query.get_or_404(id, user_id=current_user.id)  # Ensure the expense belongs to the logged-in user
+    expense = Expense.query.filter_by(id=id, user_id=current_user.id).first_or_404()  # Ensure the expense belongs to the logged-in user
     db.session.delete(expense)
     db.session.commit()
     flash('Expense deleted successfully!')
@@ -357,6 +364,31 @@ def analytics():
     time_data = [time_grouped[label] for label in time_labels]
 
     
+    # Recurring expense detection logic
+    recurring_categories = []
+    
+    # Get all expenses for the current user to analyze gaps
+    all_expenses = db.session.query(
+        Expense.category,
+        Expense.date
+    ).filter(
+        Expense.user_id == current_user.id
+    ).order_by(Expense.category, Expense.date).all()
+    
+    category_dates = defaultdict(list)
+    for category, exp_date in all_expenses:
+        category_dates[category].append(exp_date)
+        
+    for category, dates in category_dates.items():
+        if len(dates) >= 3: # Need at least 3 dates for 2 gaps
+            recurring_gaps_count = 0
+            for i in range(1, len(dates)):
+                gap = (dates[i] - dates[i-1]).days
+                if 25 <= gap <= 35:
+                    recurring_gaps_count += 1
+            if recurring_gaps_count >= 2:
+                recurring_categories.append(category)
+
     return render_template('analytics.html',
                     chart_labels=chart_labels,
                     chart_data=chart_data,
@@ -370,7 +402,8 @@ def analytics():
                     average_amount=average_amount,
                     time_labels=readable_labels,
                     time_data=time_data,
-                    group_by=group_by)
+                    group_by=group_by,
+                    recurring_categories=recurring_categories)
 
 
 

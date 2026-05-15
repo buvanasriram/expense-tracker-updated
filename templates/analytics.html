@@ -35,7 +35,7 @@
   <!-- Pie Chart Column -->
   <div class="col-md-6">
     <div class="card">
-      <div class="card-body" style="height: 300px;>
+      <div class="card-body" style="height: 300px;">
         <h5 class="card-title">Category Breakdown</h5>
         {% if chart_data %}
           <canvas id="categoryPieChart" style="max-height: 100%;"></canvas>
@@ -49,7 +49,7 @@
   <!-- Bar Chart Column -->
   <div class="col-md-6">
     <div class="card">
-      <div class="card-body"  style="height: 300px;>
+      <div class="card-body"  style="height: 300px;">
         <h5 class="card-title">Daily Expenses</h5>
         {% if bar_data %}
           <canvas id="dailyBarChart" style="max-height: 100%;"></canvas>
@@ -82,6 +82,19 @@
   </div>
 </div>
 
+{% if recurring_categories %}
+<div class="card mt-3 border-info">
+  <div class="card-body">
+    <h5 class="card-title text-info"><i class="bi bi-arrow-repeat"></i> Recurring Expenses Detected</h5>
+    <p class="card-text">We noticed a monthly pattern (25-35 days apart) in the following categories:</p>
+    <ul>
+      {% for cat in recurring_categories %}
+        <li><strong>{{ cat }}</strong></li>
+      {% endfor %}
+    </ul>
+  </div>
+</div>
+{% endif %}
 
 </div>
 
